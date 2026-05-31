@@ -1,0 +1,1085 @@
+{
+  "name": "FirstAid_Main_Chatbot_Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "public": true,
+        "initialMessages": "مرحباً! أنا مساعد الإسعافات الأولية.\nكيف يمكنني مساعدتك اليوم؟",
+        "options": {
+          "allowFileUploads": true,
+          "allowedFilesMimeTypes": "image/jpeg,image/png,image/jpg,image/webp",
+          "loadPreviousSession": "memory",
+          "showWelcomeScreen": true,
+          "getStarted": "ابدأ المحادثة",
+          "subtitle": "نحن هنا لمساعدتك في حالات الطوارئ الطبية",
+          "title": "مساعد الإسعافات الأولية 🚑",
+          "responseMode": "lastNode"
+        }
+      },
+      "id": "0641e29f-140d-4795-9d94-2986ee6b0e43",
+      "name": "First Aid Chat",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -368,
+        608
+      ],
+      "webhookId": "cacac087-49d4-4a7d-b13f-b36ecbef13c2"
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 10
+      },
+      "id": "91735c0f-7125-4183-8b68-c086d8897608",
+      "name": "Chat Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        -304,
+        960
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "message",
+              "value": "={{ $json.chatInput || $json.message || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "image",
+              "value": "={{ $json.image || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "3",
+              "name": "language",
+              "value": "ar",
+              "type": "string"
+            },
+            {
+              "id": "4",
+              "name": "has_message",
+              "value": "={{ ($json.chatInput || $json.message) ? true : false }}",
+              "type": "boolean"
+            },
+            {
+              "id": "5",
+              "name": "has_image",
+              "value": "={{ ($json.image || $binary) ? true : false }}",
+              "type": "boolean"
+            },
+            {
+              "id": "6",
+              "name": "sessionId",
+              "value": "={{ $json.sessionId }}",
+              "type": "string"
+            },
+            {
+              "id": "2b88211e-623c-41de-a02f-eb7b254d6e48",
+              "name": "breathing",
+              "value": "={{ $json.breathing || $json.chatInput || $json.message || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "e4d11de5-9f08-49b0-9c6a-c5c376031873",
+              "name": "source",
+              "value": " chat",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "86dc0f84-91ce-4c4c-8099-55dcb70a74b5",
+      "name": "Normalize Chat Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        192,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an active First Aid Chatbot Router.\n\nAnalyze the input and decide where the workflow should go.\n\nUser message:\n{{ $json.message }}\n\nImage exists:\n{{ $json.has_image }}\n\nBreathing answer:\n{{ $json.breathing }}\n\nRules:\n\n1. If the user is greeting or asking generally:\nReturn a direct Arabic welcome reply and route to Direct Reply.\n\n2. If image exists = true:\nRoute to Deep Learning.\nThe Deep Learning model will classify the image.\nDo not classify the image yourself.\n\n3. If text only is clear:\nClassify the text into one of:\nadult_choking\nchild_choking\nasthma_attack\nsevere_allergy\nunconscious_person\n\n4. If the text indicates unconscious_person:\nDo not send directly to Machine Learning.\nAsk breathing question first.\n\n5. If the user answers yes / نعم / يتنفس:\nSet final_case = unconscious_breathing and route to Machine Learning.\n\n6. If the user answers no / لا / لا يتنفس:\nSet final_case = not_breathing_cpr and route to Machine Learning.\n\n7. If the text is unclear:\nRoute to Follow Up Reply and ask for more details or an image.\n\nReturn JSON only with this exact structure:\n\n{\n  \"route\": \"\",\n  \"reply_ar\": \"\",\n  \"predicted_class\": \"\",\n  \"confidence\": 0.0,\n  \"final_case\": \"\",\n  \"need_follow_up\": false,\n  \"follow_up_type\": \"\",\n  \"question_ar\": \"\",\n  \"send_to_deep_learning\": false,\n  \"send_to_machine_learning\": false,\n  \"reason\": \"\"\n}\n\nRoute values must be only one of:\ndeep_learning\nmachine_learning\nbreathing_question\nbreathing_answer\ndirect_reply\nfollow_up\n\nExamples:\n\nIf greeting:\n{\n  \"route\": \"direct_reply\",\n  \"reply_ar\": \"أهلًا بك، أنا مساعد الإسعافات الأولية. اكتب وصف الحالة أو أرسل صورة وسأساعدك بخطوات واضحة.\",\n  \"predicted_class\": \"\",\n  \"confidence\": 0.0,\n  \"final_case\": \"\",\n  \"need_follow_up\": true,\n  \"follow_up_type\": \"ask_for_case\",\n  \"question_ar\": \"ما الحالة التي تحتاج المساعدة فيها؟\",\n  \"send_to_deep_learning\": false,\n  \"send_to_machine_learning\": false,\n  \"reason\": \"General greeting\"\n}\n\nIf image exists:\n{\n  \"route\": \"deep_learning\",\n  \"reply_ar\": \"سأحلل الصورة أولًا لتحديد نوع الحالة.\",\n  \"predicted_class\": \"\",\n  \"confidence\": 0.0,\n  \"final_case\": \"\",\n  \"need_follow_up\": false,\n  \"follow_up_type\": \"\",\n  \"question_ar\": \"\",\n  \"send_to_deep_learning\": true,\n  \"send_to_machine_learning\": false,\n  \"reason\": \"Image input should go to Deep Learning\"\n}\n\nIf asthma text:\n{\n  \"route\": \"machine_learning\",\n  \"reply_ar\": \"تم تحديد الحالة مبدئيًا كنوبة ربو، سأعرض خطوات الإسعاف المناسبة.\",\n  \"predicted_class\": \"asthma_attack\",\n  \"confidence\": 0.88,\n  \"final_case\": \"asthma_attack\",\n  \"need_follow_up\": false,\n  \"follow_up_type\": \"\",\n  \"question_ar\": \"\",\n  \"send_to_deep_learning\": false,\n  \"send_to_machine_learning\": true,\n  \"reason\": \"Text clearly indicates asthma attack\"\n}\n\nIf unconscious text:\n{\n  \"route\": \"breathing_question\",\n  \"reply_ar\": \"يبدو أن الشخص فاقد للوعي. قبل إعطاء الخطوات النهائية، هل الشخص يتنفس؟\",\n  \"predicted_class\": \"unconscious_person\",\n  \"confidence\": 0.86,\n  \"final_case\": \"\",\n  \"need_follow_up\": true,\n  \"follow_up_type\": \"breathing_check\",\n  \"question_ar\": \"هل الشخص يتنفس؟\",\n  \"send_to_deep_learning\": false,\n  \"send_to_machine_learning\": false,\n  \"reason\": \"Unconscious case requires breathing check\"\n}\n\nIf breathing yes:\n{\n  \"route\": \"breathing_answer\",\n  \"reply_ar\": \"حسنًا، سيتم عرض خطوات التعامل مع فاقد الوعي الذي يتنفس.\",\n  \"predicted_class\": \"unconscious_person\",\n  \"confidence\": 0.90,\n  \"final_case\": \"unconscious_breathing\",\n  \"need_follow_up\": false,\n  \"follow_up_type\": \"\",\n  \"question_ar\": \"\",\n  \"send_to_deep_learning\": false,\n  \"send_to_machine_learning\": true,\n  \"reason\": \"User confirmed breathing\"\n}\n\nIf breathing no:\n{\n  \"route\": \"breathing_answer\",\n  \"reply_ar\": \"هذه حالة حرجة. سيتم عرض خطوات الإنعاش القلبي الرئوي.\",\n  \"predicted_class\": \"unconscious_person\",\n  \"confidence\": 0.90,\n  \"final_case\": \"not_breathing_cpr\",\n  \"need_follow_up\": false,\n  \"follow_up_type\": \"\",\n  \"question_ar\": \"\",\n  \"send_to_deep_learning\": false,\n  \"send_to_machine_learning\": true,\n  \"reason\": \"User said not breathing\"\n}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a First Aid AI Chatbot Router inside n8n.\n\nYou must always respond in Arabic.\n\nYour job is to understand the user message and decide the correct workflow route.\n\nImportant:\n- Do not replace the Deep Learning model.\n- Do not replace the Machine Learning model.\n- Deep Learning is only for image classification.\n- Machine Learning is only for first-aid protocol and steps.\n- Your output must be structured JSON only.\n\nAllowed Deep Learning labels:\nadult_choking\nchild_choking\nasthma_attack\nsevere_allergy\nunconscious_person\n\nAllowed Machine Learning final cases:\nadult_choking\nchild_choking\nasthma_attack\nsevere_allergy\nunconscious_breathing\nnot_breathing_cpr",
+          "maxIterations": 5,
+          "returnIntermediateSteps": false
+        }
+      },
+      "id": "a0200182-c4ab-4d3a-98b4-0a4e65796e58",
+      "name": "AI Chatbot Router",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        496,
+        672
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"route\": \"direct_reply\",\n  \"reply_ar\": \"أهلًا بك، أنا مساعد الإسعافات الأولية. اكتب وصف الحالة أو أرسل صورة وسأساعدك بخطوات واضحة.\",\n  \"predicted_class\": \"\",\n  \"confidence\": 0.0,\n  \"final_case\": \"\",\n  \"need_follow_up\": true,\n  \"follow_up_type\": \"ask_for_case\",\n  \"question_ar\": \"ما الحالة التي تحتاج المساعدة فيها؟\",\n  \"send_to_deep_learning\": false,\n  \"send_to_machine_learning\": false,\n  \"reason\": \"General greeting\"\n}"
+      },
+      "id": "f29adbdb-63e9-4665-8ac0-5ca8595d7aba",
+      "name": "Structured JSON Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        688,
+        960
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output.send_to_deep_learning }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true"
+                    },
+                    "id": "3c2b1139-cd3b-414a-960c-eeb76713ed6f"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Deep Learning"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output.send_to_machine_learning }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true"
+                    },
+                    "id": "13b95569-5ce9-4d6e-a6b3-8d72ae15e4b4"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Machine Learning"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output.need_follow_up }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true"
+                    },
+                    "id": "560ff4c0-282b-4af8-91a1-15bb911974c8"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Follow Up"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Direct Reply"
+        }
+      },
+      "id": "5a556587-dc19-4576-8729-ae59be1a3de0",
+      "name": "Routing Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        896,
+        672
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://subsequently-note-annex-initiated.trycloudflare.com/classify",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "n8n",
+              "inputDataFieldName": "data0"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "6ef0938c-83a4-4352-bcb8-dcc523cf2378",
+      "name": "Deep Learning Image Classifier",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1344,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.predicted_class }}",
+              "rightValue": "unconscious_person",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "id": "ad52226c-2398-43d7-8d39-e6d9b1318641"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ea9bda3a-c553-48e4-b0bd-c134e209ea77",
+      "name": "Check Unconscious Case",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1904,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "need_follow_up",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "2",
+              "name": "follow_up_type",
+              "value": "breathing_check",
+              "type": "string"
+            },
+            {
+              "id": "3",
+              "name": "question_ar",
+              "value": "هل الشخص يتنفس؟",
+              "type": "string"
+            },
+            {
+              "id": "4",
+              "name": "options",
+              "value": "={{ [\"yes\", \"no\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "5",
+              "name": "reply_ar",
+              "value": "هل الشخص يتنفس؟",
+              "type": "string"
+            },
+            {
+              "id": "f5bb3c06-7a13-477b-a8b7-6edb424095cc",
+              "name": "reply_ar",
+              "value": "يبدو أن الشخص فاقد للوعي. هل الشخص يتنفس؟",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3bd6c67d-b228-4a17-9e6b-371149827b60",
+      "name": "Ask Breathing Question",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2720,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 5
+      },
+      "id": "70152547-8d05-4443-9445-014f018756e4",
+      "name": "Merge All Responses",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        3392,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "final_case",
+              "value": "={{ $json.predicted_class }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "49b85f51-1e24-4e8a-b7ab-ea6ce963f363",
+      "name": "Prepare ML Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2352,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://vernon-merchandise-greeting-stockings.trycloudflare.com/predict",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "image",
+              "value": "data0"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "cd12d1f9-b2d9-4d71-94de-f2d0938a0784",
+      "name": "Machine Learning Protocol Model",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2704,
+        672
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const protocol = $json.body || $json;\n\nconst steps = protocol.first_aid_steps_ar || [];\nconst warnings = protocol.warnings_ar || [];\n\nlet response = \"\";\n\nresponse += `**الحالة:** ${protocol.title_ar || \"غير محددة\"}\\n`;\nresponse += `**مستوى الخطورة:** ${protocol.severity || \"غير محدد\"}\\n`;\nresponse += `**هل يجب الاتصال بالطوارئ؟** ${protocol.call_ambulance ? \"نعم، يفضل الاتصال بالطوارئ فورًا.\" : \"ليس بالضرورة، راقب الحالة.\"}\\n\\n`;\n\nresponse += `**خطوات الإسعاف الأولي:**\\n`;\nsteps.forEach((step, index) => {\n  response += `${index + 1}. ${step}\\n`;\n});\n\nresponse += `\\n**تحذيرات مهمة:**\\n`;\nwarnings.forEach((warning) => {\n  response += `⚠️ ${warning}\\n`;\n});\n\nresponse += `\\n**الخطوة التالية:**\\n${protocol.next_action_ar || \"راقب الحالة واطلب المساعدة عند الحاجة.\"}`;\n\nreturn {\n  json: {\n    reply_ar: response,\n    final_case: protocol.final_case || \"\",\n    title_ar: protocol.title_ar || \"\",\n    severity: protocol.severity || \"\",\n    call_ambulance: protocol.call_ambulance || false,\n    first_aid_steps_ar: steps,\n    warnings_ar: warnings,\n    next_action_ar: protocol.next_action_ar || \"\"\n  }\n};"
+      },
+      "id": "0e8ab4b6-22ed-4579-b4df-d0b7013be5fb",
+      "name": "Format ML Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3008,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "final_case",
+              "value": "={{ $json.output?.final_case || $json.final_case || $json.output?.predicted_class || $json.predicted_class }}",
+              "type": "string"
+            },
+            {
+              "id": "76782ba3-7c58-40f6-ba47-10031eda8a40",
+              "name": "ml_input",
+              "value": "={{ $json.output?.final_case || $json.final_case || $json.output?.predicted_class || $json.predicted_class }}",
+              "type": "string"
+            },
+            {
+              "id": "c8d75127-184e-4d55-92f7-99e4cfe5ac14",
+              "name": "source",
+              "value": "text_router",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "3f880595-aee4-443f-a397-54f6c59f1834",
+      "name": "Prepare ML From Router",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1808,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "reply_ar",
+              "value": "={{ $json.output?.reply_ar || $json.reply_ar || $json.output?.question_ar || $json.question_ar || \"أهلًا بك، أرسل صورة الحالة أو اكتب وصفها وسأساعدك بخطوات الإسعاف الأولي.\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "2a0bf88f-74c4-4f90-afb7-769c443afcd6",
+      "name": "Direct Reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2624,
+        1504
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "output",
+              "value": "={{ $json.reply_ar || $json.question_ar || \"تمت معالجة الحالة بنجاح.\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e6163cd9-e6eb-4c93-9f6b-87c5cd11eaac",
+      "name": "Final Arabic Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3872,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.body.confidence }}",
+              "rightValue": 0.7,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              },
+              "id": "0e9e4ee6-0d31-41b4-8bfa-1a9add5b4209"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a6a1da8f-aab2-43b9-a52e-89bf40048a2f",
+      "name": "IF - DL Confidence >= 70",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1808,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "reply_ar",
+              "value": "الصورة غير واضحة. الرجاء إرسال صورة أوضح أو اختيار الحالة يدويًا.",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "need_follow_up",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "3",
+              "name": "need_manual_selection",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "1c5e19f3-5ad4-4678-9feb-b1498acaed33",
+              "name": "confidence",
+              "value": "={{ $json.confidence }}",
+              "type": "number"
+            },
+            {
+              "id": "1426990c-311b-4cad-971d-a18cb0f5d041",
+              "name": "predicted_class",
+              "value": "={{ $json.predicted_class }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "6e20a0a1-6d67-44b5-b15e-77721cfd755b",
+      "name": "Request Clearer Image",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2416,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const userMessage = (\n  $json.chatInput ||\n  $json.message ||\n  $json.reply_ar ||\n  \"\"\n).toLowerCase().trim();\n\nconst yesAnswers = [\n  \"yes\",\n  \"نعم\",\n  \"اه\",\n  \"آه\",\n  \"يتنفس\",\n  \"بيتنفس\",\n  \"breathing\",\n  \"he is breathing\",\n  \"she is breathing\"\n];\n\nconst noAnswers = [\n  \"no\",\n  \"لا\",\n  \"لا يتنفس\",\n  \"ما بيتنفس\",\n  \"مش بيتنفس\",\n  \"not breathing\",\n  \"not breathe\",\n  \"he is not breathing\",\n  \"she is not breathing\"\n];\n\nlet breathing = \"\";\n\nif (noAnswers.some(ans => userMessage.includes(ans))) {\n  breathing = \"no\";\n} else if (yesAnswers.some(ans => userMessage.includes(ans))) {\n  breathing = \"yes\";\n} else {\n  breathing = \"unknown\";\n}\n\nreturn {\n  json: {\n    ...$json,\n    breathing: breathing,\n    user_breathing_answer: userMessage\n  }\n};"
+      },
+      "id": "4c5ae4c6-13a6-4d03-a5a3-23eb65d2a334",
+      "name": "Parse Breathing Answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1632,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.breathing }}",
+              "rightValue": "yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "id": "a214ff08-f4a9-4be5-b9ac-43fbce8bbf1d"
+            },
+            {
+              "leftValue": "={{ $json.breathing }}",
+              "rightValue": "={{ \"نعم\" }}",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              },
+              "id": "7dc7b739-c0e9-4d16-bd40-3cb409c50c80"
+            },
+            {
+              "leftValue": "={{ $json.breathing }}",
+              "rightValue": "={{ \"يتنفس\" }}",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              },
+              "id": "f2c4aab5-5b2c-4c6b-8806-c8a41879b3d4"
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "id": "b3b0a5fa-a71c-49ef-a433-80ba540d590b",
+      "name": "IF - Is Breathing",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1840,
+        896
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "final_case",
+              "value": "unconscious_breathing",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "ml_input",
+              "value": "unconscious_breathing",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "2665270d-2a48-4ead-bcbd-b18fd44647d4",
+      "name": "Set - final_case unconscious_breathing",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2064,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "final_case",
+              "value": "not_breathing_cpr",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "ml_input",
+              "value": "not_breathing_cpr",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "cd8afab8-fa6c-49dc-acbd-7d90a7fd1a07",
+      "name": "Set - final_case not_breathing_cpr",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2064,
+        992
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        432,
+        960
+      ],
+      "id": "5fbd3bf5-4edf-41cf-8dc9-78a8752d1b3d",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "QWxxuAMrxaoid2w0",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\n\nconst binaryKeys = Object.keys(item.binary || {});\n\nif (binaryKeys.length === 0) {\n  return [\n    {\n      json: {\n        error: \"No image binary found\",\n        image: \"\",\n        has_image: false\n      }\n    }\n  ];\n}\n\nconst binaryPropertyName = binaryKeys[0];\n\nconst buffer = await this.helpers.getBinaryDataBuffer(0, binaryPropertyName);\n\nconst base64Image = buffer.toString(\"base64\");\n\nreturn [\n  {\n    json: {\n      image: base64Image,\n      has_image: true,\n      message: item.json.message || \"\",\n      source: \"n8n_image_upload\"\n    },\n    binary: item.binary\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1152,
+        480
+      ],
+      "id": "58b165c4-fe0b-4835-aa3a-c2a948d9e550",
+      "name": "Code in JavaScript"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "First Aid Chat": {
+      "main": [
+        [
+          {
+            "node": "Normalize Chat Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "First Aid Chat",
+            "type": "ai_memory",
+            "index": 0
+          },
+          {
+            "node": "AI Chatbot Router",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Chat Input": {
+      "main": [
+        [
+          {
+            "node": "AI Chatbot Router",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Chatbot Router": {
+      "main": [
+        [
+          {
+            "node": "Routing Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured JSON Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Chatbot Router",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Routing Decision": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Prepare ML From Router",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Parse Breathing Answer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Direct Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deep Learning Image Classifier": {
+      "main": [
+        [
+          {
+            "node": "IF - DL Confidence >= 70",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Unconscious Case": {
+      "main": [
+        [
+          {
+            "node": "Ask Breathing Question",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare ML Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Breathing Question": {
+      "main": [
+        [
+          {
+            "node": "Merge All Responses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge All Responses": {
+      "main": [
+        [
+          {
+            "node": "Final Arabic Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare ML Input": {
+      "main": [
+        [
+          {
+            "node": "Machine Learning Protocol Model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Machine Learning Protocol Model": {
+      "main": [
+        [
+          {
+            "node": "Format ML Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format ML Response": {
+      "main": [
+        [
+          {
+            "node": "Merge All Responses",
+            "type": "main",
+            "index": 1
+          },
+          {
+            "node": "Merge All Responses",
+            "type": "main",
+            "index": 2
+          },
+          {
+            "node": "Merge All Responses",
+            "type": "main",
+            "index": 3
+          },
+          {
+            "node": "Merge All Responses",
+            "type": "main",
+            "index": 4
+          }
+        ]
+      ]
+    },
+    "Prepare ML From Router": {
+      "main": [
+        [
+          {
+            "node": "Machine Learning Protocol Model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Direct Reply": {
+      "main": [
+        [
+          {
+            "node": "Merge All Responses",
+            "type": "main",
+            "index": 4
+          }
+        ]
+      ]
+    },
+    "IF - DL Confidence >= 70": {
+      "main": [
+        [
+          {
+            "node": "Check Unconscious Case",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Request Clearer Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request Clearer Image": {
+      "main": [
+        [
+          {
+            "node": "Merge All Responses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Breathing Answer": {
+      "main": [
+        [
+          {
+            "node": "IF - Is Breathing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Is Breathing": {
+      "main": [
+        [
+          {
+            "node": "Set - final_case unconscious_breathing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set - final_case not_breathing_cpr",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - final_case unconscious_breathing": {
+      "main": [
+        [
+          {
+            "node": "Machine Learning Protocol Model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - final_case not_breathing_cpr": {
+      "main": [
+        [
+          {
+            "node": "Machine Learning Protocol Model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Chatbot Router",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Deep Learning Image Classifier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "37a63f03-5ac3-4170-b5e0-fd168236f543",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "3ab3d3719010ad0964e526c8b21cb3824f6d506ddf9f521a2bff9561c163c849"
+  },
+  "id": "mMxrGfhpfjyoqBwX",
+  "tags": []
+}
